@@ -1,0 +1,17 @@
+attrs==25.3.0
+colorama==0.4.6
+coverage==7.9.2
+hypothesis==6.131.9
+iniconfig==2.1.0
+libcst==1.8.2
+packaging==25.0
+pluggy==1.6.0
+Pygments==2.19.2
+PySnooper==1.2.3
+pytest==8.4.2
+python-statemachine==3.2.2
+PyYAML==6.0.2
+six==1.17.0
+sortedcontainers==2.4.0
+transitions==0.9.3
+z3-solver==4.14.1.0
