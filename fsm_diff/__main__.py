@@ -21,6 +21,11 @@ def main(argv=None):
     batch.add_argument("--shared", action="store_true", help="Share one cond/unless predicate")
     audit = cmds.add_parser("verify", help="Replay saved traces and exhaustively check reachability")
     audit.add_argument("folder", type=Path)
+    audit.add_argument("--regenerate", action="store_true",
+                       help="Rebuild all inputs from their seeds, including unexecuted steps")
+    demo = cmds.add_parser("demo", help="Create an offline player for two recorded batches")
+    demo.add_argument("--runs", type=Path, default=Path("runs"))
+    demo.add_argument("--out", type=Path, required=True)
     check = cmds.add_parser("replay", help="Replay a scenario or a saved observation")
     check.add_argument("file", type=Path)
     check.add_argument("--trace", type=Path, help="New PySnooper log of the reference decisions")
@@ -29,8 +34,12 @@ def main(argv=None):
     minimize.add_argument("--out", type=Path, required=True)
     args = cli.parse_args(argv)
     try:
+        if args.command == "demo":
+            from .demo import build_demo
+            print(build_demo(args.runs, args.out))
+            return 0
         if args.command == "verify":
-            print(json.dumps(verify(args.folder), indent=2))
+            print(json.dumps(verify(args.folder, regenerate=args.regenerate), indent=2))
             return 0
         if args.command == "run":
             result = run(args.out, start=args.start, graphs=args.graphs, steps=args.steps,

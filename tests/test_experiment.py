@@ -65,6 +65,20 @@ def test_missing_file_is_detected(small_batch, name):
         verify(small_batch)
 
 
+def test_seed_check_includes_unused_steps(small_batch, capsys):
+    assert main(["verify", str(small_batch), "--regenerate"]) == 0
+    assert json.loads(capsys.readouterr().out)["inputs_regenerated"] == 2
+    path = small_batch / "101-random.json"
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    steps = saved["case"]["steps"]
+    assert len(saved["trace"]) < len(steps)
+    steps[-1]["x"] = 0 if steps[-1]["x"] != 0 else 1
+    path.write_text(json.dumps(saved), encoding="utf-8")
+    assert verify(small_batch)["inputs_regenerated"] == 0
+    with pytest.raises(ValueError, match="regenerated input"):
+        verify(small_batch, regenerate=True)
+
+
 @pytest.mark.parametrize("name, key, replacement", [
     ("settings.json", "config", {}),
     ("reduced-z3.json", "trace", []),

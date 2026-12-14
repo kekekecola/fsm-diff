@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>状态机差分回放</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f7;color:#182c43;font:15px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}
+main{max-width:1120px;margin:0 auto;padding:24px}header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;gap:12px}
+h1,h2,p{margin:0}h1{font-size:27px;letter-spacing:.02em}h2{font-size:17px}
+small,.muted,footer{color:#56697e;font-size:13px}footer{margin-top:15px}
+.tag{font-weight:700;letter-spacing:.12em;font-size:12px;color:#007969}
+.pair,.outcomes{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+section,article{background:white;border:1px solid #d8e2ea;border-radius:12px;padding:18px 22px}
+.bar{display:grid;grid-template-columns:48px auto 73px;gap:10px;align-items:center;font-size:14px;margin-top:9px}
+.track{height:8px;background:#e9eff4;border-radius:6px;overflow:hidden}.track div{background:#425dab;height:100%;border-radius:6px}
+.bar:nth-child(2) .track div{background:#008473}.bar b{text-align:right;font-variant-numeric:tabular-nums}
+article p{margin-top:9px;font-size:13px;color:#53667a}
+section{margin-top:16px}button,select{font:inherit;border-radius:7px;background:white;color:#253853;border:1px solid #bdcbd9;padding:6px 12px;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}button:hover:enabled,select:hover{border-color:#007969}
+button[aria-pressed=true]{background:#203853;border-color:#203853;color:white}
+.controls,.row,.nav,.tags{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.controls,.row{justify-content:space-between}.controls{border-bottom:1px solid #e0e6ec;padding-bottom:14px;margin-bottom:15px}
+.nav{margin:14px 0}.nav input{min-width:90px;flex:1;accent-color:#008473;cursor:pointer}
+code,.mono{font-family:Consolas,monospace;font-size:15px}.event{font-size:20px;font-weight:600;overflow-wrap:anywhere}
+.ok,.warn{display:inline-block;font-weight:600;color:#006759;background:#ddf4ed;padding:3px 10px;border-radius:6px;font-size:14px}
+.warn{color:#98350d;background:#ffebdb}
+.outcomes{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px}
+.outcomes article{background:#f5f8fb;padding:14px 18px}.outcomes .different{background:#fff5ec;border-color:#e6a676}
+.state{font-size:22px;font-weight:700;margin:5px 0;letter-spacing:.04em}
+table{border-collapse:collapse;width:100%;text-align:left;font-size:14px;margin:7px 0}th,td{padding:9px 8px;border-bottom:1px solid #e6ebf0;overflow-wrap:anywhere}
+th{color:#64758a;font-weight:500}td code{font-size:14px;white-space:normal}.tablebox{overflow-x:auto}
+.note{font-size:14px;color:#445a71;margin-top:10px}
+@media(max-width:760px){
+main{padding:14px}.pair,.outcomes{grid-template-columns:1fr;gap:9px}article,section{padding:14px}header{flex-wrap:wrap}h1{font-size:23px}
+button,select{padding:5px 8px}.outcomes article{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.state{font-size:17px}.nav input{order:-1;flex-basis:100%}.nav{justify-content:space-between;gap:6px}
+.nav button{font-size:13px}.nav .mono{font-size:13px}
+table,tbody,tr,td{display:block}thead{position:absolute;clip-path:inset(50%);width:1px;height:1px}
+tr{border-top:1px solid #d8e2ea;padding:5px 0}td{border:0;padding:3px 0}
+td:not([colspan]){display:grid;grid-template-columns:110px auto}
+td:not([colspan])::before{content:attr(data-label);color:#56697e}
+}
+</style></head>
+<body><main>
+<header><div><div class="tag">PYTHON · AST + Z3</div><h1>状态机差分回放</h1></div><div class="muted" id="versions"></div></header>
+<div class="pair">
+<article><h2>普通组 · 可达分支覆盖率</h2><div id="coverage"></div><p id="coverageNote"></p></article>
+<article><h2>同名条件组 · 出现差异的状态图</h2><div id="cases"></div><p>这一组专门复用正反条件。重复命中同一现象，只计作一个候选问题。</p></article>
+</div>
+<section>
+<div class="controls">
+<div class="tags" id="groups"><button data-key="baseline">普通组</button><button data-key="shared">同名条件组</button><button data-key="reduced">缩减样例</button></div>
+<div class="tags"><label>策略 <select id="mode"><option value="z3">Z3 引导</option><option value="random">随机</option></select></label>
+<label>种子 <select id="seed"></select></label></div>
+</div>
+<div class="row"><span class="event mono" id="event"></span><span id="verdict" aria-live="polite"></span></div>
+<div class="nav"><button id="prev">上一步</button><input id="slider" aria-label="选择事件序号" type="range" min="1"><span id="index" class="mono"></span><button id="next">下一步</button><button id="jump">首个差异</button></div>
+<div class="outcomes" id="outcomes"></div>
+<p class="note" id="reason"></p>
+</section>
+<section>
+<div class="row"><h2>候选分支 · 按声明顺序</h2><small id="context"></small></div>
+<div class="tablebox"><table><thead><tr><th>编号</th><th>目标</th><th>正向条件</th><th>否决条件</th><th>参考模型判定</th></tr></thead><tbody id="rules"></tbody></table></div>
+<p class="note">正向条件须为真，否决条件须为假。多条规则同时满足时，选中最先声明的一条。分支编号从 0 开始。</p>
+</section>
+<footer>离线回放 · 使用已保存的真实执行记录。每条序列在首次差异处停止，进度条只显示实际执行的步骤。</footer>
+</main>
+<script type="application/json" id="data">__RUN_DATA__</script>
+<script>
+"use strict";
+const data=JSON.parse(document.getElementById('data').textContent);
+const $=id=>document.getElementById(id);
+const put=(el,tag,text,cls='')=>{
+  const child=document.createElement(tag);child.className=cls;child.textContent=text;el.append(child);return child;
+};
+const versions=data.shared.packages;
+$('versions').textContent='python-statemachine '+versions['python-statemachine']+'  /  transitions '+versions.transitions;
+function bars(id,group,key,total) {
+  for(const mode of ['random','z3']){
+    const c=group.totals[mode],v=c[key],n=c[total],ratio=v/n;
+    const bar=put($(id),'div','','bar');
+    put(bar,'span',mode==='z3'?'Z3':'随机');
+    const rail=put(bar,'div','','track');put(rail,'div','').style.width=(ratio*100)+'%';
+    put(bar,'b',id==='coverage'?(100*ratio).toFixed(2)+'%':v+' / '+n);
+    bar.title=v+' / '+n;
+  }
+}
+bars('coverage',data.baseline,'covered','feasible');bars('cases',data.shared,'disagreements','cases');
+const base=data.baseline.totals;
+$('coverageNote').textContent=data.baseline.config.graphs+' 张图，每图最多 '+data.baseline.config.steps+' 步。共 '+base.z3.feasible+' 条可达分支，随机命中 '+base.random.covered+' 条，Z3 命中 '+base.z3.covered+' 条。';
+let group='shared',run,idx;
+const names=['独立参考模型','python-statemachine','transitions'];
+function show(step){
+  idx=Math.max(0,Math.min(step,run.frames.length-1));
+  const [start,event,x,y,choices,out]=run.frames[idx];
+  const [expected]=out, differs=i=>out[i].some((v,j)=>v!==expected[j]), fail=differs(1)||differs(2);
+  $('slider').value=idx+1;$('prev').disabled=idx===0;$('next').disabled=idx===run.frames.length-1;
+  $('index').textContent=(idx+1)+' / '+run.frames.length;
+  $('event').textContent='S'+start+' · '+event+'(x='+x+', y='+y+')';
+  $('verdict').textContent=fail?'存在差异':'三方一致';$('verdict').className=fail?'warn':'ok';
+  $('outcomes').replaceChildren();
+  out.forEach(([enabled,branch,target],i)=>{
+    const card=put($('outcomes'),'article','',differs(i)?'different':'');
+    put(card,'strong',names[i]);put(card,'div','S'+start+' → S'+target,'state mono');
+    put(card,'span',(enabled?'预告可执行':'预告不可执行')+' · '+(branch===null?'未迁移':'分支 #'+branch),'muted');
+  });
+  const rows=$('rules');rows.replaceChildren();
+  $('context').textContent=run.size+' 个状态 · '+run.rules.length+' 条规则';
+  if(!choices.length){
+    put(put($('rules'),'tr',''),'td','当前状态没有该事件的候选分支。').colSpan=5;
+  }
+  const test=(text,truth)=>text+'  ['+(truth?'真':'假')+']';
+  let shared=false;
+  for(const [id,raw,veto,pass] of choices){
+    const [,,target,guard,unless,negative]=run.rules[id], tr=put($('rules'),'tr','');
+    shared=shared||guard===negative;
+    put(tr,'td','#'+id); put(tr,'td','S'+target);
+    put(put(tr,'td',''),'code',unless?'—':test(guard,raw));
+    put(put(tr,'td',''),'code',unless?test(guard,raw):negative===null?'—':test(negative,veto));
+    put(tr,'td',id===expected[1]?'选中':pass?'优先级较低':'条件不满足');
+  }
+  for(const cell of rows.querySelectorAll('td'))cell.dataset.label=document.querySelectorAll('th')[cell.cellIndex].textContent;
+  $('reason').textContent=fail&&shared?'同一判断同时用作正向条件和否决条件，二者无法同时满足。橙色标出与参考模型不同的结果。':
+    fail?'橙色标出与参考模型不同的结果。':expected[1]===null?'没有分支被选中，状态保持不变。':
+    expected[2]===start?'本步触发了自环。虽然状态编号没变，分支回调仍执行了一次。':'本步三方选择了相同的分支与目标状态。';
+}
+function load(){
+  const m=$('mode').value;
+  run=group==='reduced'?data.reduced[m]:data[group].cases[$('seed').value+'-'+m];
+  $('slider').max=run.frames.length;$('slider').disabled=run.frames.length===1;
+  $('jump').disabled=run.first===null;show(run.first??0);
+}
+function select(g){
+  group=g;
+  for(const button of $('groups').children)button.setAttribute('aria-pressed',String(button.dataset.key===g));
+  for(const o of $('mode').options)o.disabled=g==='reduced'&&!data.reduced[o.value];
+  if($('mode').selectedOptions[0].disabled)$('mode').value=Object.keys(data.reduced)[0];
+  const previous=$('seed').value;$('seed').replaceChildren();
+  if(g==='reduced'){
+    const r=data.reduced[$('mode').value];$('seed').add(new Option(r.seed,r.seed));
+  }else{
+    const {start,graphs}=data[g].config;
+    for(let i=start;i<start+graphs;i++)$('seed').add(new Option(i,i,false,String(i)===previous));
+  }
+  $('seed').disabled=g==='reduced';load();
+}
+for(const button of $('groups').children)button.onclick=()=>select(button.dataset.key);
+$('groups').lastElementChild.disabled=!Object.keys(data.reduced).length;
+$('mode').onchange=()=>select(group);$('seed').onchange=load;
+$('slider').oninput=()=>show(Number($('slider').value)-1);
+$('prev').onclick=()=>show(idx-1);$('next').onclick=()=>show(idx+1);$('jump').onclick=()=>show(run.first);
+select(group);
+</script></body></html>

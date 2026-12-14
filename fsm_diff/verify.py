@@ -8,6 +8,8 @@ from pathlib import Path
 
 from .adapters import replay
 from .experiment import measure
+from .generate import graph, walk
+from .guidance import plan
 from .model import Scenario, Step, reference
 from .reduce import difference_key
 
@@ -78,7 +80,7 @@ def _check_sample(folder, info, mode, seed, original, diff):
     _require(difference_key(diff) == difference_key(reduced_diff), f"{path}: different outcome")
 
 
-def verify(folder: Path):
+def verify(folder: Path, *, regenerate: bool = False):
     info = _read(folder / "summary.json")
     settings = _read(folder / "settings.json")
     cfg = info["config"]
@@ -90,7 +92,10 @@ def verify(folder: Path):
         raise ValueError("Exhaustive audit is limited to integer bounds 0..32")
     totals = {mode: Counter() for mode in ("random", "z3")}
     checked_samples = set()
+    inputs_checked = 0
     for seed in range(cfg["start"], cfg["start"] + cfg["graphs"]):
+        if regenerate:
+            generated = graph(seed, cfg["bound"], shared=cfg["shared"])
         for mode in totals:
             file = folder / f"{seed}-{mode}.json"
             data = _read(file)
@@ -99,6 +104,12 @@ def verify(folder: Path):
                      data["config"] == cfg and data["environment"] == info["environment"], file)
             _require(len(case.steps) == cfg["steps"] and all(
                 max(abs(s.x), abs(s.y)) <= cfg["bound"] for s in case.steps), file)
+            if regenerate:
+                # A trace ends on the first difference. Compare even its unused input suffix.
+                targets = plan(generated, cfg["bound"]) if mode == "z3" else ()
+                rebuilt = walk(generated, seed, cfg["bound"], cfg["steps"], targets)
+                _require(case == rebuilt, f"{file}: regenerated input")
+                inputs_checked += 1
             if mode == "random":
                 base = case
                 feasible = enumerate_edges(case, cfg["bound"])
@@ -123,6 +134,7 @@ def verify(folder: Path):
         _require(round(counts["covered"] / counts["feasible"], 5) ==
                  info["totals"][mode]["confirmed_branch_fraction"], mode)
     return {"graphs_checked_exhaustively": cfg["graphs"],
+            "inputs_regenerated": inputs_checked,
             "reduced_cases_checked": len(checked_samples),
             "sequences_replayed": sum(c["cases"] for c in totals.values()),
             "steps_replayed": sum(c["steps"] for c in totals.values()),
