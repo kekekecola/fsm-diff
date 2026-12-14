@@ -41,7 +41,7 @@ def assemble(dest: Path, wheel_dir: Path):
     content = {}
     sources = ["fsm_diff", "tests", "examples", "evidence", "tools", "check.cmd",
                "requirements.txt", "pyproject.toml", "README.md", "PLAN.md", ".gitignore",
-               ".gitattributes", "开始使用.txt"]
+               ".gitattributes", "LICENSE", "开始使用.txt"]
     with ZipFile(BytesIO(git("archive", "--format=zip", commit, "--", *sources))) as code:
         for item in code.namelist():
             if not item.endswith("/"):

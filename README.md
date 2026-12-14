@@ -2,6 +2,12 @@
 
 本地命令行工具。测试同步、单层状态机及无副作用的整数条件。主库为 python-statemachine，对照库为 transitions。没有网络测试和自动提交功能。
 
+## 主要结果
+
+普通组的 100 张图各执行两条 64 步序列。随机策略命中 996/1371 条可达分支，Z3 引导策略命中 1371/1371 条，均未出现三方差异。两者步数相同，耗时不同。
+
+另一组在初态复用同一个正向与否决回调。60 条序列中有 55 条出现同类差异，其中 22 条触发了自环。仅比较状态值会漏掉这些自环。独立复现见 [shared_guard.py](examples/shared_guard.py)，上游反馈见 [python-statemachine #739](https://github.com/fgmacedo/python-statemachine/issues/739)。这 55 条记录对应一个问题。
+
 ## 单人项目交接
 
 使用完整交接包时，先阅读[开始使用](开始使用.txt)。解压后可直接打开 `状态机差分回放.html`，也可在 Windows x64、64 位 CPython 3.11 环境双击 `check.cmd` 做离线核验。文件清单、离线依赖、完整记录和网页随 ZIP 提供。仅检出源码时请使用下面的命令。
@@ -51,7 +57,7 @@ $python = ".\.venv\Scripts\python.exe"
 
 ## 文件与指标
 
-- [开发清单](PLAN.md)记录验收范围。英文 Issue 草稿保留在开发电脑上，未随包提供。
+- [开发清单](PLAN.md)记录验收范围。完整交接包与源码仓库的区别见[开始使用](开始使用.txt)。
 - [普通组汇总](evidence/baseline/summary.json)和[同名条件组汇总](evidence/shared/summary.json)保存版本、种子范围和计数。`evidence` 只收录汇总及精选样例，单个样例可用 `replay` 查看。原始批次在本机 `runs/baseline` 和 `runs/shared`，不纳入 Git。可分别运行 `& $python -m fsm_diff verify runs/baseline` 和 `& $python -m fsm_diff verify runs/shared` 复核。新检出的仓库可按上述命令重新生成完整批次。
 - 两种策略使用相同的图和事件步数上限。随机策略均匀选择事件及整数，Z3 策略沿可行路径访问目标后以随机事件补足预算。运行耗时包含生成和执行，Z3 一侧另计入求解时间。未按相同耗时做比较。
 - `covered/feasible` 表示各图中三方一致实际命中的不同分支数之和，除以该整数域内从初态可达的分支数之和。它不同于 coverage.py 统计的本工具源码覆盖率。
@@ -61,3 +67,9 @@ $python = ".\.venv\Scripts\python.exe"
 若已有完整的 `runs/baseline` 和 `runs/shared`，运行 `& $python -m fsm_diff demo --runs runs --out runs/player.html`。工具会先核验两个目录，再将数据嵌入单文件网页。若重跑实验，可将两次 `run` 的输出分别命名为 `runs/repeat/baseline` 与 `runs/repeat/shared`，再把 `--runs` 参数改为 `runs/repeat`。
 
 开发者可在已提交的本地 Git 仓库中执行 `& $python -m tools.build_handoff --wheels .venv/wheels --out runs/handoff.zip` 重新打包。该命令需要已核验的两组原始数据及完整的 Windows x64、Python 3.11 依赖缓存。原始数据及其耗时摘要应与已提交的证据匹配。
+
+## 复算统计与许可
+
+对已核验的两个完整批次执行 `& $python -m tools.report_metrics runs`，可按事件步数复算累计分支数、首次差异位置及仅检查状态会漏掉的记录。重做实验时，将两个输出目录分别命名为 `runs/repeat/baseline` 和 `runs/repeat/shared`，把参数换成 `runs/repeat`。
+
+项目原创代码使用 [MIT 许可证](LICENSE)。第三方库适用各自的许可，Z3 的许可说明见 [tools/Z3-NOTICE.txt](tools/Z3-NOTICE.txt)。

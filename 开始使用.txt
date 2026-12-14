@@ -1,6 +1,10 @@
 基于 AST 与 Z3 约束求解的 Python 有限状态机模糊测试与差分分析
 开源软件基础课程项目 · 单人完成
 
+开源仓库 https://github.com/kekekecola/fsm-diff
+上游反馈 https://github.com/fgmacedo/python-statemachine/issues/739
+以下离线演示与自检说明适用于完整交接包。仅克隆源码时，按 README.md 安装依赖和生成批次。
+
 1. 直接演示
 
 完整解压 ZIP，双击“状态机差分回放.html”。无需安装 Python 或联网。
