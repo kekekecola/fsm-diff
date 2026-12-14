@@ -1,0 +1,54 @@
+{
+  "config": {
+    "start": 101,
+    "graphs": 100,
+    "steps": 64,
+    "bound": 8,
+    "shared": false
+  },
+  "environment": {
+    "python": "3.11.4",
+    "platform": "Windows",
+    "os_release": "10",
+    "arch": "AMD64",
+    "packages": {
+      "python-statemachine": "3.2.2",
+      "transitions": "0.9.3",
+      "z3-solver": "4.14.1.0",
+      "libcst": "1.8.2",
+      "hypothesis": "6.131.9",
+      "pytest": "8.4.2",
+      "PySnooper": "1.2.3",
+      "coverage": "7.9.2"
+    }
+  },
+  "totals": {
+    "random": {
+      "self_loops": 1199,
+      "overlap_steps": 967,
+      "guard_rejections": 1519,
+      "no_edge": 620,
+      "steps": 6400,
+      "covered": 996,
+      "feasible": 1371,
+      "cases": 100,
+      "disagreements": 0,
+      "elapsed_ms": 1375.84,
+      "confirmed_branch_fraction": 0.72648
+    },
+    "z3": {
+      "self_loops": 1377,
+      "overlap_steps": 1278,
+      "guard_rejections": 1482,
+      "no_edge": 427,
+      "steps": 6400,
+      "covered": 1371,
+      "feasible": 1371,
+      "cases": 100,
+      "disagreements": 0,
+      "elapsed_ms": 8350.97,
+      "confirmed_branch_fraction": 1.0
+    }
+  },
+  "samples": {}
+}

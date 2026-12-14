@@ -1,0 +1,95 @@
+{
+  "original": "101-z3.json",
+  "seed": 101,
+  "strategy": "z3",
+  "environment": {
+    "python": "3.11.4",
+    "platform": "Windows",
+    "os_release": "10",
+    "arch": "AMD64",
+    "packages": {
+      "python-statemachine": "3.2.2",
+      "transitions": "0.9.3",
+      "z3-solver": "4.14.1.0",
+      "libcst": "1.8.2",
+      "hypothesis": "6.131.9",
+      "pytest": "8.4.2",
+      "PySnooper": "1.2.3",
+      "coverage": "7.9.2"
+    }
+  },
+  "case": {
+    "size": 2,
+    "rules": [
+      {
+        "source": 0,
+        "event": "review",
+        "target": 1,
+        "guard": "-6 < x <= 6",
+        "unless": false,
+        "veto": "-6 < x <= 6"
+      }
+    ],
+    "steps": [
+      {
+        "event": "review",
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "trace": [
+    {
+      "index": 0,
+      "source": 0,
+      "step": {
+        "event": "review",
+        "x": 0,
+        "y": 0
+      },
+      "expected": {
+        "enabled": false,
+        "branch": null,
+        "state": 0
+      },
+      "observed": {
+        "python-statemachine": {
+          "enabled": true,
+          "branch": 0,
+          "state": 1
+        },
+        "transitions": {
+          "enabled": false,
+          "branch": null,
+          "state": 0
+        }
+      }
+    }
+  ],
+  "first_difference": {
+    "index": 0,
+    "source": 0,
+    "step": {
+      "event": "review",
+      "x": 0,
+      "y": 0
+    },
+    "expected": {
+      "enabled": false,
+      "branch": null,
+      "state": 0
+    },
+    "observed": {
+      "python-statemachine": {
+        "enabled": true,
+        "branch": 0,
+        "state": 1
+      },
+      "transitions": {
+        "enabled": false,
+        "branch": null,
+        "state": 0
+      }
+    }
+  }
+}

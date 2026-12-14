@@ -1,0 +1,71 @@
+{
+  "config": {
+    "start": 101,
+    "graphs": 30,
+    "steps": 64,
+    "bound": 8,
+    "shared": true
+  },
+  "environment": {
+    "python": "3.11.4",
+    "platform": "Windows",
+    "os_release": "10",
+    "arch": "AMD64",
+    "packages": {
+      "python-statemachine": "3.2.2",
+      "transitions": "0.9.3",
+      "z3-solver": "4.14.1.0",
+      "libcst": "1.8.2",
+      "hypothesis": "6.131.9",
+      "pytest": "8.4.2",
+      "PySnooper": "1.2.3",
+      "coverage": "7.9.2"
+    }
+  },
+  "totals": {
+    "random": {
+      "self_loops": 121,
+      "overlap_steps": 120,
+      "guard_rejections": 188,
+      "no_edge": 69,
+      "steps": 748,
+      "covered": 153,
+      "feasible": 386,
+      "cases": 30,
+      "disagreements": 25,
+      "elapsed_ms": 199.634,
+      "confirmed_branch_fraction": 0.39637
+    },
+    "z3": {
+      "self_loops": 68,
+      "overlap_steps": 72,
+      "guard_rejections": 81,
+      "no_edge": 0,
+      "steps": 259,
+      "covered": 149,
+      "feasible": 386,
+      "cases": 30,
+      "disagreements": 30,
+      "elapsed_ms": 2121.229,
+      "confirmed_branch_fraction": 0.38601
+    }
+  },
+  "samples": {
+    "random": {
+      "original": "101-random.json",
+      "reduced": "reduced-random.json",
+      "steps_before": 64,
+      "steps_after": 1,
+      "rules_before": 14,
+      "rules_after": 1
+    },
+    "z3": {
+      "original": "101-z3.json",
+      "reduced": "reduced-z3.json",
+      "steps_before": 64,
+      "steps_after": 1,
+      "rules_before": 14,
+      "rules_after": 1
+    }
+  }
+}
