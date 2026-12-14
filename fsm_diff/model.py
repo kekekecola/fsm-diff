@@ -37,7 +37,8 @@ class Scenario:
         for r in self.rules:
             if not all(type(s) is int and 0 <= s < self.size for s in (r.source, r.target)):
                 raise ValueError("State outside machine")
-            if not r.event.isascii() or not r.event.isalpha() or type(r.unless) is not bool:
+            if (not isinstance(r.event, str) or not r.event.isascii()
+                    or not r.event.isalpha() or type(r.unless) is not bool):
                 raise ValueError("Invalid rule")
             parse(r.guard)
             if r.veto is not None:

@@ -5,7 +5,7 @@ from .adapters import replay
 from .model import Scenario
 
 
-def _signature(diff):
+def difference_key(diff):
     if diff is None:
         return None
     return (diff.step.event, diff.signature(), diff.expected.enabled,
@@ -24,11 +24,11 @@ def shrink(case: Scenario, run=replay) -> Scenario:
     first = run(case)
     if first is None:
         raise ValueError("Cannot shrink a passing case")
-    wanted = _signature(first)
+    wanted = difference_key(first)
     case = replace(case, steps=case.steps[:first.index + 1])
 
     def matches(candidate):
-        return _signature(run(candidate)) == wanted
+        return difference_key(run(candidate)) == wanted
 
     # Dropping a block can remove a whole detour or jointly connected states.
     for axis in ("steps", "rules"):

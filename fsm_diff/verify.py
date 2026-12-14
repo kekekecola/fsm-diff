@@ -1,12 +1,15 @@
 """Audit a recorded batch without using Z3 to compute the coverage denominator."""
 from collections import Counter, defaultdict
+from dataclasses import asdict
 from itertools import product
 import json
+from math import isfinite
 from pathlib import Path
 
 from .adapters import replay
 from .experiment import measure
 from .model import Scenario, Step, reference
+from .reduce import difference_key
 
 
 def enumerate_edges(case: Scenario, bound: int) -> set[int]:
@@ -34,16 +37,63 @@ def _require(ok, where):
         raise ValueError(f"Audit mismatch: {where}")
 
 
+def _read(path):
+    obj = json.loads(path.read_text(encoding="utf-8-sig"))
+    _require(isinstance(obj, dict), path)
+    return obj
+
+
+def _check_trace(case, data, file):
+    trace = []
+    diff = replay(case, trace=trace)
+    _require(trace == data["trace"], f"{file}: trace")
+    _require((asdict(diff) if diff else None) == data["first_difference"],
+             f"{file}: first difference")
+    return trace, diff
+
+
+def _check_counts(saved, actual, file):
+    # Early pilot files used a sparse Counter and omitted self_loops at zero.
+    _require(isinstance(saved, dict), file)
+    for key, count in actual.items():
+        default = 0 if key == "self_loops" else None
+        _require(saved.get(key, default) == count, f"{file}: {key}")
+
+
+def _check_sample(folder, info, mode, seed, original, diff):
+    name = f"reduced-{mode}.json"
+    path = folder / name
+    data = _read(path)
+    reduced = Scenario.decode(data["case"])
+    source = f"{seed}-{mode}.json"
+    _require(data["original"] == source and data["seed"] == seed and
+             data["strategy"] == mode and data["environment"] == info["environment"], path)
+    sizes = {"original": source, "reduced": name,
+             "steps_before": len(original.steps), "steps_after": len(reduced.steps),
+             "rules_before": len(original.rules), "rules_after": len(reduced.rules)}
+    _require(info["samples"].get(mode) == sizes, f"{path}: summary")
+    _require(len(reduced.steps) <= len(original.steps) and
+             len(reduced.rules) <= len(original.rules), f"{path}: size")
+    _, reduced_diff = _check_trace(reduced, data, path)
+    _require(difference_key(diff) == difference_key(reduced_diff), f"{path}: different outcome")
+
+
 def verify(folder: Path):
-    info = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+    info = _read(folder / "summary.json")
+    settings = _read(folder / "settings.json")
     cfg = info["config"]
+    _require(settings == {"config": cfg, "environment": info["environment"]},
+             folder / "settings.json")
+    _require(isinstance(info["samples"], dict), "summary samples")
+    _require(cfg["graphs"] > 0 and cfg["steps"] > 0, "empty batch")
     if not 0 <= cfg["bound"] <= 32:
         raise ValueError("Exhaustive audit is limited to integer bounds 0..32")
     totals = {mode: Counter() for mode in ("random", "z3")}
+    checked_samples = set()
     for seed in range(cfg["start"], cfg["start"] + cfg["graphs"]):
         for mode in totals:
             file = folder / f"{seed}-{mode}.json"
-            data = json.loads(file.read_text(encoding="utf-8"))
+            data = _read(file)
             case = Scenario.decode(data["case"])
             _require(data["seed"] == seed and data["strategy"] == mode and
                      data["config"] == cfg and data["environment"] == info["environment"], file)
@@ -55,19 +105,25 @@ def verify(folder: Path):
             else:
                 _require((case.size, case.rules) == (base.size, base.rules), file)
             _require(sorted(feasible) == data["feasible"], f"{file}: reachable edges")
-            trace = []
-            diff = replay(case, trace=trace)
-            _require(trace == data["trace"], f"{file}: trace")
-            _require((None if diff is None else trace[-1]) == data["first_difference"], file)
+            trace, diff = _check_trace(case, data, file)
+            if diff is not None and mode not in checked_samples:
+                _check_sample(folder, info, mode, seed, case, diff)
+                checked_samples.add(mode)
             counts = measure(case, trace, feasible)
             counts.update(cases=1, disagreements=int(diff is not None))
-            _require(all(data["metrics"][k] == v for k, v in counts.items()), file)
+            _check_counts(data["metrics"], counts, file)
+            elapsed = data["metrics"]["elapsed_ms"]
+            _require(isfinite(elapsed) and elapsed >= 0, f"{file}: elapsed_ms")
+            counts["elapsed_ms"] = elapsed
             totals[mode].update(counts)
+    _require(checked_samples == set(info["samples"]), "summary samples")
     for mode, counts in totals.items():
-        _require(all(info["totals"][mode][k] == v for k, v in counts.items()), mode)
+        counts["elapsed_ms"] = round(counts["elapsed_ms"], 3)
+        _check_counts(info["totals"][mode], counts, mode)
         _require(round(counts["covered"] / counts["feasible"], 5) ==
                  info["totals"][mode]["confirmed_branch_fraction"], mode)
     return {"graphs_checked_exhaustively": cfg["graphs"],
+            "reduced_cases_checked": len(checked_samples),
             "sequences_replayed": sum(c["cases"] for c in totals.values()),
             "steps_replayed": sum(c["steps"] for c in totals.values()),
             "differences_reproduced": sum(c["disagreements"] for c in totals.values())}

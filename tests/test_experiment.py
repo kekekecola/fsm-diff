@@ -1,6 +1,4 @@
 import json
-from pathlib import Path
-
 import pytest
 
 from fsm_diff.__main__ import main
@@ -50,3 +48,55 @@ def test_saved_reuse_case(tmp_path):
 def test_invalid_batch(tmp_path):
     with pytest.raises(ValueError):
         run(tmp_path, start=0, graphs=0, steps=0, bound=-1, shared=False)
+
+
+@pytest.fixture
+def small_batch(tmp_path):
+    folder = tmp_path / "batch"
+    run(folder, start=101, graphs=1, steps=48, bound=8, shared=True)
+    return folder
+
+
+@pytest.mark.parametrize("name", ["settings.json", "101-random.json", "reduced-z3.json"])
+def test_missing_file_is_detected(small_batch, name):
+    file = small_batch / name
+    file.rename(file.with_suffix(".missing"))
+    with pytest.raises(FileNotFoundError, match=name):
+        verify(small_batch)
+
+
+@pytest.mark.parametrize("name, key, replacement", [
+    ("settings.json", "config", {}),
+    ("reduced-z3.json", "trace", []),
+    ("summary.json", "samples", {}),
+])
+def test_inconsistent_files_are_detected(small_batch, name, key, replacement):
+    file = small_batch / name
+    obj = json.loads(file.read_text(encoding="utf-8"))
+    obj[key] = replacement
+    file.write_text(json.dumps(obj), encoding="utf-8")
+    with pytest.raises(ValueError, match="Audit mismatch"):
+        verify(small_batch)
+
+
+def test_sparse_pilot_counts_and_elapsed_total(small_batch):
+    file = small_batch / "101-random.json"
+    obj = json.loads(file.read_text(encoding="utf-8"))
+    assert obj["metrics"].pop("self_loops") == 0
+    file.write_text(json.dumps(obj), encoding="utf-8")
+    assert verify(small_batch)["reduced_cases_checked"] == 2
+    obj["metrics"]["elapsed_ms"] += 1
+    file.write_text(json.dumps(obj), encoding="utf-8")
+    with pytest.raises(ValueError, match="elapsed_ms"):
+        verify(small_batch)
+
+
+@pytest.mark.parametrize("bad", [[], {"size": 1, "steps": [], "rules": [
+    {"event": None, "source": 0, "target": 0, "guard": "True"}
+]}])
+def test_malformed_case_has_cli_diagnostic(tmp_path, bad):
+    path = tmp_path / "bad.json"
+    path.write_text(json.dumps(bad), encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        main(["replay", str(path)])
+    assert exc.value.code == 2

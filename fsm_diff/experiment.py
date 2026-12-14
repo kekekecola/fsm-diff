@@ -31,6 +31,8 @@ def save(path: Path, obj, *, compact=False):
 
 def load_case(path: Path):
     obj = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(obj, dict):
+        raise ValueError(f"Expected a JSON object in {path}")
     return Scenario.decode(obj.get("case", obj))
 
 

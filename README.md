@@ -30,7 +30,7 @@ $python = ".\.venv\Scripts\python.exe"
 ```
 
 - 输出文件和目录必须使用新路径，防止覆盖旧实验。`run` 和 `replay` 返回 0 表示三方一致，1 表示有差异。每条序列在首次差异处结束。完整输入、已执行的逐步结果和软件版本保存在 JSON 中。
-- `verify` 从记录中重新执行两套库，在指定范围内穷举整数对，核对可达分支集合及汇总计数。已复现的差异与记录相符时核验可以通过。穷举支持上界 0 至 32。
+- `verify` 需要完整批次目录。它会比对 `settings.json` 和 `summary.json`，逐条回放原始序列及缩减样例，穷举整数对核对可达分支，并检查计数和耗时加总。核验通过表示本次回放与记录一致，允许复现已记录的差异。穷举支持上界 0 至 32。
 - `--shared` 专门让初态的一条规则复用同一个正反条件。该组用于复核已知现象，应独立于普通组统计。重复命中不代表多个问题。
 - `shrink` 尝试删减事件、规则、无用状态及简化参数，同时保留差异涉及的库、字段、事件与启用方向。得到的样例不保证全局最小。
 - `--trace` 用 PySnooper 记录本地参考模型的判断，可含本机路径，仅留作本地调试。
@@ -47,6 +47,6 @@ $python = ".\.venv\Scripts\python.exe"
 ## 文件与指标
 
 - [开发清单](PLAN.md)记录验收范围。[英文 Issue 草稿](drafts/shared-guard-issue.md)仅保存在本地。
-- [普通组汇总](evidence/baseline/summary.json)和[同名条件组汇总](evidence/shared/summary.json)保存版本、种子范围和计数。原始批次在本机 `runs/baseline` 和 `runs/shared`，不纳入 Git。可按上述命令重新生成。
+- [普通组汇总](evidence/baseline/summary.json)和[同名条件组汇总](evidence/shared/summary.json)保存版本、种子范围和计数。`evidence` 只收录汇总及精选样例，单个样例可用 `replay` 查看。原始批次在本机 `runs/baseline` 和 `runs/shared`，不纳入 Git。可分别运行 `& $python -m fsm_diff verify runs/baseline` 和 `& $python -m fsm_diff verify runs/shared` 复核。新检出的仓库可按上述命令重新生成完整批次。
 - 两种策略使用相同的图和事件步数上限。随机策略均匀选择事件及整数，Z3 策略沿可行路径访问目标后以随机事件补足预算。运行耗时包含生成和执行，Z3 一侧另计入求解时间。未按相同耗时做比较。
 - `covered/feasible` 表示各图中三方一致实际命中的不同分支数之和，除以该整数域内从初态可达的分支数之和。它不同于 coverage.py 统计的本工具源码覆盖率。
