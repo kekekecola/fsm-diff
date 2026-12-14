@@ -11,9 +11,11 @@ class Rule:
     target: int
     guard: str
     unless: bool = False
+    veto: str | None = None
 
     def accepts(self, x: int, y: int) -> bool:
-        return holds(self.guard, x, y) != self.unless
+        allowed = holds(self.guard, x, y) != self.unless
+        return allowed and (self.veto is None or not holds(self.veto, x, y))
 
 
 @dataclass(frozen=True)
@@ -38,6 +40,10 @@ class Scenario:
             if not r.event.isascii() or not r.event.isalpha() or type(r.unless) is not bool:
                 raise ValueError("Invalid rule")
             parse(r.guard)
+            if r.veto is not None:
+                if r.unless:
+                    raise ValueError("Use veto together with a positive guard")
+                parse(r.veto)
         events = {r.event for r in self.rules}
         if not events or any(s.event not in events or type(s.x) is not int
                              or type(s.y) is not int for s in self.steps):
@@ -49,8 +55,15 @@ class Scenario:
             if expanded == seen:
                 break
             seen = expanded
-        if len(seen) != self.size or {r.source for r in self.rules} != seen:
-            raise ValueError("Disconnected state or missing outgoing edge")
+        if len(seen) != self.size:
+            raise ValueError("Disconnected state")
+        # When terminal states exist, every state must have a path to one.
+        backwards = seen - {r.source for r in self.rules}
+        while backwards and backwards != seen:
+            previous = backwards | {r.source for r in self.rules if r.target in backwards}
+            if backwards == previous:
+                raise ValueError("No path to any terminal state")
+            backwards = previous
 
     def encode(self):
         return asdict(self)

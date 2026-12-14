@@ -25,7 +25,9 @@ def _marker(index):
 
 class Chart:
     def __init__(self, case: Scenario):
-        states = [State(f"s{i}", value=i, initial=i == 0) for i in range(case.size)]
+        sources = {r.source for r in case.rules}
+        states = [State(f"s{i}", value=i, initial=i == 0, final=i not in sources)
+                  for i in range(case.size)]
         attrs = {f"s{i}": s for i, s in enumerate(states)}
         for i, r in enumerate(case.rules):
             guard, marker = f"guard_{i}", f"mark_{i}"
@@ -33,6 +35,11 @@ class Chart:
             attrs[marker] = _marker(i)
             event = "ev_" + r.event
             options = {"unless" if r.unless else "cond": guard, "on": marker}
+            if r.veto is not None:
+                veto = guard if r.veto == r.guard else f"veto_{i}"
+                if veto != guard:
+                    attrs[veto] = _predicate(r.veto)
+                options["unless"] = veto
             edge = states[r.source].to(states[r.target], **options)
             attrs[event] = attrs[event] | edge if event in attrs else edge
         self.sm = type("TestChart", (StateMachine,), attrs)()
@@ -64,8 +71,13 @@ class Classic:
             def mark(x, y, index=i):
                 self.fired.append(index)
 
+            conditions = {"unless" if r.unless else "conditions": predicate}
+            if r.veto is not None:
+                def veto(x, y, text=r.veto):
+                    return holds(text, x, y)
+                conditions["unless"] = predicate if r.guard == r.veto else veto
             self.sm.add_transition("ev_" + r.event, states[r.source], states[r.target],
-                                   after=mark, **{"unless" if r.unless else "conditions": predicate})
+                                   after=mark, **conditions)
 
     def step(self, step: Step) -> Observation:
         self.fired = []
@@ -96,12 +108,13 @@ class Difference:
                      if getattr(actual, field) != getattr(self.expected, field))
 
 
-def replay(case: Scenario, *, sinks: dict[str, Callable] | None = None, trace=None):
+def replay(case: Scenario, *, sinks: dict[str, Callable] | None = None, trace=None,
+           oracle=reference):
     if sinks is None:
         sinks = {"python-statemachine": Chart(case).step, "transitions": Classic(case).step}
     state = 0
     for i, step in enumerate(case.steps):
-        expected = reference(case, state, step)
+        expected = oracle(case, state, step)
         results = {name: run(step) for name, run in sinks.items()}
         row = Difference(i, state, step, expected, results)
         if trace is not None:

@@ -1,0 +1,20 @@
+{
+  "size": 3,
+  "rules": [
+    {"source": 0, "event": "review", "target": 1, "guard": "x >= 90"},
+    {"source": 0, "event": "review", "target": 2, "guard": "x >= 60"},
+    {"source": 1, "event": "back", "target": 0, "guard": "True"},
+    {"source": 2, "event": "back", "target": 0, "guard": "True"}
+  ],
+  "steps": [
+    {"event": "review", "x": 59, "y": 0},
+    {"event": "back", "x": 0, "y": 0},
+    {"event": "review", "x": 60, "y": 0},
+    {"event": "back", "x": 0, "y": 0},
+    {"event": "review", "x": 89, "y": 0},
+    {"event": "back", "x": 0, "y": 0},
+    {"event": "review", "x": 90, "y": 0},
+    {"event": "back", "x": 0, "y": 0},
+    {"event": "review", "x": 91, "y": 0}
+  ]
+}

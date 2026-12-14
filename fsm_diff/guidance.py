@@ -39,6 +39,8 @@ def plan(case: Scenario, bound: int) -> tuple[Goal, ...]:
     groups = defaultdict(list)
     for i, rule in enumerate(case.rules):
         expr = formula(rule.guard)
+        if rule.veto is not None:
+            expr = z3.And(expr, z3.Not(formula(rule.veto)))
         groups[rule.source, rule.event].append((i, z3.Not(expr) if rule.unless else expr))
 
     candidates = []
@@ -48,6 +50,11 @@ def plan(case: Scenario, bound: int) -> tuple[Goal, ...]:
         for i, expr in rules:
             # A rule is selectable only if no earlier guard accepts the input.
             conditions.append(("branch", i, z3.And(expr, *earlier)))
+            rule = case.rules[i]
+            if rule.veto is not None:
+                # Exercise a true positive predicate suppressed by a true veto.
+                conditions.append(("veto", i, z3.And(
+                    formula(rule.guard), formula(rule.veto), *earlier)))
             earlier.append(z3.Not(expr))
         conditions.append(("reject", None, z3.And(*earlier)))
         if len(rules) >= 2:
@@ -62,6 +69,9 @@ def plan(case: Scenario, bound: int) -> tuple[Goal, ...]:
                 hits = sum(case.rules[j].accepts(*solution) for j, _ in rules)
                 if hits < 2:
                     raise AssertionError("Invalid overlap witness")
+            elif kind == "veto":
+                if actual is not None and actual <= index:
+                    raise AssertionError("Veto did not suppress the intended branch")
             elif index != actual:
                 raise AssertionError("Symbolic and concrete guards disagree")
             candidates.append(Goal(state, step, actual, kind))
