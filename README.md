@@ -2,6 +2,10 @@
 
 本地命令行工具。测试同步、单层状态机及无副作用的整数条件。主库为 python-statemachine，对照库为 transitions。没有网络测试和自动提交功能。
 
+## 单人项目交接
+
+使用完整交接包时，先阅读[开始使用](开始使用.txt)。解压后可直接打开 `状态机差分回放.html`，也可在 Windows x64、64 位 CPython 3.11 环境双击 `check.cmd` 做离线核验。文件清单、离线依赖、完整记录和网页随 ZIP 提供。仅检出源码时请使用下面的命令。
+
 ## 在当前电脑运行
 
 在此目录打开 PowerShell，使用已安装好依赖的项目虚拟环境。新环境可用 Python 3.11 执行 `python -m venv .venv` 后运行 `.\.venv\Scripts\python.exe -m pip install -r requirements.txt`。
@@ -21,8 +25,8 @@ $python = ".\.venv\Scripts\python.exe"
 ```powershell
 & $python -m fsm_diff run --start 101 --graphs 100 --steps 64 --bound 8 --out runs/new-baseline
 & $python -m fsm_diff run --start 101 --graphs 30 --steps 64 --bound 8 --shared --out runs/new-shared
-& $python -m fsm_diff verify runs/new-baseline
-& $python -m fsm_diff verify runs/new-shared
+& $python -m fsm_diff verify runs/new-baseline --regenerate
+& $python -m fsm_diff verify runs/new-shared --regenerate
 & $python -m fsm_diff replay runs/new-shared/101-z3.json --trace runs/decision.log
 & $python -m fsm_diff shrink runs/new-shared/101-z3.json --out runs/small.json
 & $python -m coverage run -m pytest -q
@@ -31,6 +35,7 @@ $python = ".\.venv\Scripts\python.exe"
 
 - 输出文件和目录必须使用新路径，防止覆盖旧实验。`run` 和 `replay` 返回 0 表示三方一致，1 表示有差异。每条序列在首次差异处结束。完整输入、已执行的逐步结果和软件版本保存在 JSON 中。
 - `verify` 需要完整批次目录。它会比对 `settings.json` 和 `summary.json`，逐条回放原始序列及缩减样例，穷举整数对核对可达分支，并检查计数和耗时加总。核验通过表示本次回放与记录一致，允许复现已记录的差异。穷举支持上界 0 至 32。
+- 加入 `--regenerate` 会逐条比对按种子生成的状态图和全部输入，包括首个差异之后尚未执行的后续步骤。它不会改写已有文件。
 - `--shared` 专门让初态的一条规则复用同一个正反条件。该组用于复核已知现象，应独立于普通组统计。重复命中不代表多个问题。
 - `shrink` 尝试删减事件、规则、无用状态及简化参数，同时保留差异涉及的库、字段、事件与启用方向。得到的样例不保证全局最小。
 - `--trace` 用 PySnooper 记录本地参考模型的判断，可含本机路径，仅留作本地调试。
@@ -46,7 +51,13 @@ $python = ".\.venv\Scripts\python.exe"
 
 ## 文件与指标
 
-- [开发清单](PLAN.md)记录验收范围。[英文 Issue 草稿](drafts/shared-guard-issue.md)仅保存在本地。
+- [开发清单](PLAN.md)记录验收范围。英文 Issue 草稿保留在开发电脑上，未随包提供。
 - [普通组汇总](evidence/baseline/summary.json)和[同名条件组汇总](evidence/shared/summary.json)保存版本、种子范围和计数。`evidence` 只收录汇总及精选样例，单个样例可用 `replay` 查看。原始批次在本机 `runs/baseline` 和 `runs/shared`，不纳入 Git。可分别运行 `& $python -m fsm_diff verify runs/baseline` 和 `& $python -m fsm_diff verify runs/shared` 复核。新检出的仓库可按上述命令重新生成完整批次。
 - 两种策略使用相同的图和事件步数上限。随机策略均匀选择事件及整数，Z3 策略沿可行路径访问目标后以随机事件补足预算。运行耗时包含生成和执行，Z3 一侧另计入求解时间。未按相同耗时做比较。
 - `covered/feasible` 表示各图中三方一致实际命中的不同分支数之和，除以该整数域内从初态可达的分支数之和。它不同于 coverage.py 统计的本工具源码覆盖率。
+
+## 重新生成回放页
+
+若已有完整的 `runs/baseline` 和 `runs/shared`，运行 `& $python -m fsm_diff demo --runs runs --out runs/player.html`。工具会先核验两个目录，再将数据嵌入单文件网页。若重跑实验，可将两次 `run` 的输出分别命名为 `runs/repeat/baseline` 与 `runs/repeat/shared`，再把 `--runs` 参数改为 `runs/repeat`。
+
+开发者可在已提交的本地 Git 仓库中执行 `& $python -m tools.build_handoff --wheels .venv/wheels --out runs/handoff.zip` 重新打包。该命令需要已核验的两组原始数据及完整的 Windows x64、Python 3.11 依赖缓存。原始数据及其耗时摘要应与已提交的证据匹配。
